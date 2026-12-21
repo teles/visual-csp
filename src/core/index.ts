@@ -5,6 +5,7 @@ export { CspValidator } from './CspValidator';
 export { CspUrlMatcher } from './CspUrlMatcher';
 export { groupFindings, countFindingsBySeverity } from './CspFindingGroups';
 export { EXAMPLE_POLICY } from './CspExample';
+export { suggestAllowChange, newHighFindings } from './CspAllowAdvisor';
 export type {
   CspDirectives,
   StatePayload,
@@ -32,5 +33,7 @@ export type {
   ResourceType,
   UrlMatchResult,
   ICspUrlMatcher,
+  AllowOption,
+  AllowSuggestion,
 } from './types';
 export { CSP_KEYWORDS, CSP_DIRECTIVE_NAMES, RESOURCE_TYPE_OPTIONS } from './types';

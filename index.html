@@ -969,6 +969,47 @@
                   </ul>
                 </div>
               </template>
+
+              <!-- How to allow a blocked URL: the precise change first, broader ones after -->
+              <template x-if="allowSuggestion">
+                <div class="p-4 border rounded-lg text-sm space-y-3 bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700">
+                  <h5 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">How to allow it</h5>
+                  <template x-for="(option, index) in allowSuggestion.options" :key="option.id">
+                    <div
+                      class="rounded-lg border p-3 space-y-2"
+                      :class="index === 0
+                        ? 'bg-white dark:bg-slate-800 border-indigo-200 dark:border-indigo-800'
+                        : 'bg-white/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'"
+                    >
+                      <div class="flex flex-wrap items-start justify-between gap-2">
+                        <p class="font-semibold text-slate-900 dark:text-slate-100 break-all" x-text="option.title"></p>
+                        <button
+                          @click="applyAllowOption(option)"
+                          class="px-3 py-1 text-xs font-semibold rounded-md transition-colors"
+                          :class="index === 0
+                            ? 'text-white bg-indigo-600 hover:bg-indigo-700'
+                            : 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50'"
+                        >Apply</button>
+                      </div>
+                      <p class="text-xs text-slate-600 dark:text-slate-400" x-text="option.detail"></p>
+                      <p class="mono text-xs break-all px-2 py-1.5 rounded bg-slate-100 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300" :title="allowOptionPreview(option)"><span x-text="allowOptionPreviewBase(option)"></span> <span class="font-bold text-indigo-700 dark:text-indigo-300" x-text="option.source"></span></p>
+                      <template x-for="(risk, riskIndex) in allowOptionRisks(option)" :key="riskIndex">
+                        <p class="text-xs p-2 rounded border bg-red-50 border-red-200 text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-300">
+                          <span class="font-bold">Adds a high finding: </span><span x-text="risk.description"></span>
+                        </p>
+                      </template>
+                      <p x-show="allowOptionRisks(option).length > 0" class="text-xs text-slate-600 dark:text-slate-400">
+                        Safer: host the file on your own domain, so 'self' already covers it.
+                      </p>
+                    </div>
+                  </template>
+                  <ul x-show="allowSuggestion.advice.length > 0" class="text-xs list-disc pl-5 space-y-1 text-slate-700 dark:text-slate-300">
+                    <template x-for="(item, adviceIndex) in allowSuggestion.advice" :key="adviceIndex">
+                      <li x-text="item"></li>
+                    </template>
+                  </ul>
+                </div>
+              </template>
             </div>
           </section>
 
