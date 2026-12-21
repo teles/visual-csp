@@ -1058,6 +1058,92 @@ describe('EditorApp', () => {
     });
   });
 
+  describe('allowing a blocked URL', () => {
+    const blocked = (): UrlMatchResult => ({
+      allowed: false,
+      testedUrl: 'https://cdn.vendor.com/lib.js',
+      resourceType: 'script',
+      effectiveDirective: 'script-src-elem',
+      appliedDirective: 'script-src',
+      matchedSource: null,
+      reason: 'Blocked by script-src: no source matches https://cdn.vendor.com/lib.js.',
+      notes: [],
+    });
+
+    it('suggests how to allow a blocked URL', () => {
+      vi.mocked(mockUrlMatcher.match).mockReturnValueOnce(blocked());
+      const data = app.createAlpineData();
+      data.directives = { 'script-src': ["'self'"] };
+      data.urlTestInput = 'https://cdn.vendor.com/lib.js';
+
+      data.testUrl();
+
+      const option = data.allowSuggestion!.options[0];
+      expect(option.title).toBe('Add https://cdn.vendor.com to script-src');
+      expect(data.allowOptionPreview(option)).toBe("script-src 'self' https://cdn.vendor.com");
+      expect(data.allowOptionPreviewBase(option)).toBe("script-src 'self'");
+      expect(data.allowOptionRisks(option)).toEqual([]);
+    });
+
+    it('has no suggestion for an allowed URL', () => {
+      const data = app.createAlpineData();
+      data.directives = { 'script-src': ["'self'"] };
+      data.urlTestInput = 'https://example.com/app.js';
+
+      data.testUrl();
+
+      expect(data.urlTestResult?.allowed).toBe(true);
+      expect(data.allowSuggestion).toBeNull();
+    });
+
+    it('flags options that would add a high finding', () => {
+      vi.mocked(mockUrlMatcher.match).mockReturnValueOnce(blocked());
+      vi.mocked(mockEvaluator.evaluate).mockImplementation((csp: string) =>
+        csp.includes('cdn.vendor.com')
+          ? [{ directive: 'script-src', description: 'cdn.vendor.com hosts JSONP.', severity: 10, severityLabel: 'High', value: 'https://cdn.vendor.com' }]
+          : []
+      );
+      const data = app.createAlpineData();
+      data.directives = { 'script-src': ["'self'"] };
+      data.urlTestInput = 'https://cdn.vendor.com/lib.js';
+
+      data.testUrl();
+
+      const option = data.allowSuggestion!.options[0];
+      expect(data.allowOptionRisks(option).map((f) => f.description)).toEqual(['cdn.vendor.com hosts JSONP.']);
+    });
+
+    it('applies an option to the policy and tests the URL again', () => {
+      vi.mocked(mockUrlMatcher.match).mockReturnValueOnce(blocked());
+      const data = app.createAlpineData();
+      data.directives = { 'script-src': ["'self'"] };
+      data.urlTestInput = 'https://cdn.vendor.com/lib.js';
+      data.testUrl();
+
+      data.applyAllowOption(data.allowSuggestion!.options[0]);
+
+      expect(data.directives['script-src']).toEqual(["'self'", 'https://cdn.vendor.com']);
+      expect(mockUrlState.save).toHaveBeenCalled();
+      expect(mockUrlMatcher.match).toHaveBeenLastCalledWith(data.directives, 'https://cdn.vendor.com/lib.js', 'script', '');
+      expect(data.urlTestResult?.allowed).toBe(true);
+      expect(data.allowSuggestion).toBeNull();
+      expect(data.toastMessage).toBe('Updated script-src');
+    });
+
+    it('clears the suggestion when the editor is reset', () => {
+      vi.mocked(mockUrlMatcher.match).mockReturnValueOnce(blocked());
+      const data = app.createAlpineData();
+      data.directives = { 'script-src': ["'self'"] };
+      data.urlTestInput = 'https://cdn.vendor.com/lib.js';
+      data.testUrl();
+
+      data.resetEditor();
+
+      expect(data.allowSuggestion).toBeNull();
+      expect(data.allowRisks).toEqual({});
+    });
+  });
+
   describe('panel toggles', () => {
     it('toggles templates and closes the quiz', () => {
       const data = app.createAlpineData();

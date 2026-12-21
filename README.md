@@ -8,6 +8,7 @@ Visit https://visual-csp.pages.dev
 
 - **Visual CSP Editing**: Intuitive interface for creating and editing CSP directives
 - **Security Evaluation**: Real-time security analysis powered by Google's CSP Evaluator
+- **URL Tester**: Check whether the browser would load a URL and, if it is blocked, get the exact change that allows it, with the fallback traps handled and a warning when the change adds a high-severity finding
 - **Templates**: Pre-configured CSP policies for common use cases (Strict, Basic, SPA, etc.)
 - **URL State Management**: Share CSP configurations via compressed URLs
 - **Export Reports**: Generate detailed security reports in JSON format

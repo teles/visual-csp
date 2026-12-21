@@ -1,4 +1,6 @@
 import type {
+  AllowOption,
+  AllowSuggestion,
   ChipColor,
   ColoredToken,
   CspDirectives,
@@ -26,6 +28,7 @@ import type {
 import { CSP_KEYWORDS, RESOURCE_TYPE_OPTIONS } from '../core/types';
 import { countFindingsBySeverity, groupFindings } from '../core/CspFindingGroups';
 import { EXAMPLE_POLICY } from '../core/CspExample';
+import { newHighFindings, suggestAllowChange } from '../core/CspAllowAdvisor';
 import type { FetchedPolicy, ICspClipperService } from '../services/CspClipperService';
 
 /** Values shown on a finding card before the rest hide behind "show all". */
@@ -119,6 +122,8 @@ export class EditorApp {
       urlTestType: 'script' as ResourceType,
       urlTestResult: null as UrlMatchResult | null,
       urlTestError: '',
+      allowSuggestion: null as AllowSuggestion | null,
+      allowRisks: {} as Record<string, EvaluationFinding[]>,
 
       // Alpine lifecycle
       init() {
@@ -600,6 +605,8 @@ export class EditorApp {
         this.directiveFilter = '';
         this.urlTestResult = null;
         this.urlTestError = '';
+        this.allowSuggestion = null;
+        this.allowRisks = {};
         this.clearFetchedPolicies();
         this.updateUrl();
       },
@@ -830,6 +837,39 @@ export class EditorApp {
           this.urlTestResult = null;
           this.urlTestError = err instanceof Error ? err.message : 'Could not test this URL.';
         }
+        this.updateAllowSuggestion();
+      },
+
+      // For a blocked URL, work out how to allow it and which options would add high findings.
+      updateAllowSuggestion() {
+        const result = this.urlTestResult;
+        const suggestion = result ? suggestAllowChange(this.directives, result, this.projectUrl) : null;
+        const risks: Record<string, EvaluationFinding[]> = {};
+        for (const option of suggestion?.options ?? []) {
+          const after = app.evaluator.evaluate(app.generator.generate(option.directives));
+          risks[option.id] = newHighFindings(this.findings, after);
+        }
+        this.allowSuggestion = suggestion;
+        this.allowRisks = risks;
+      },
+
+      applyAllowOption(option: AllowOption) {
+        this.directives = { ...option.directives };
+        this.updateUrl();
+        this.displayToast(`Updated ${option.directive}`, 'success');
+      },
+
+      allowOptionPreview(option: AllowOption): string {
+        return `${option.directive} ${option.values.join(' ')}`;
+      },
+
+      // The directive line without the new source, which the page shows highlighted after it.
+      allowOptionPreviewBase(option: AllowOption): string {
+        return [option.directive, ...option.values.slice(0, -1)].join(' ');
+      },
+
+      allowOptionRisks(option: AllowOption): EvaluationFinding[] {
+        return this.allowRisks[option.id] ?? [];
       },
 
       // Keep a shown result in sync while the policy is edited.
