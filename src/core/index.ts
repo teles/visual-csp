@@ -3,11 +3,15 @@ export { CspGenerator } from './CspGenerator';
 export { CspSecurityEvaluator } from './CspSecurityEvaluator';
 export { CspValidator } from './CspValidator';
 export { CspUrlMatcher } from './CspUrlMatcher';
+export { groupFindings, countFindingsBySeverity } from './CspFindingGroups';
+export { EXAMPLE_POLICY } from './CspExample';
 export type {
   CspDirectives,
   StatePayload,
   EditorState,
   EvaluationFinding,
+  FindingGroup,
+  FindingCount,
   ValidationResult,
   ICspParser,
   ICspGenerator,

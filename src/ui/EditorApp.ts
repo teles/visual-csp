@@ -3,6 +3,8 @@ import type {
   ColoredToken,
   CspDirectives,
   EvaluationFinding,
+  FindingCount,
+  FindingGroup,
   IChipColorizer,
   IClipboardService,
   ICspEvaluator,
@@ -22,7 +24,12 @@ import type {
   UrlMatchResult,
 } from '../core/types';
 import { CSP_KEYWORDS, RESOURCE_TYPE_OPTIONS } from '../core/types';
+import { countFindingsBySeverity, groupFindings } from '../core/CspFindingGroups';
+import { EXAMPLE_POLICY } from '../core/CspExample';
 import type { FetchedPolicy, ICspClipperService } from '../services/CspClipperService';
+
+/** Values shown on a finding card before the rest hide behind "show all". */
+const FINDING_VALUES_PREVIEW = 6;
 
 /** Text colors for each value category in the highlighted policy. */
 const VALUE_TOKEN_CLASSES: Record<ChipColor['category'], string> = {
@@ -79,6 +86,9 @@ export class EditorApp {
       projectName: '',
       projectUrl: '',
       findings: [] as EvaluationFinding[],
+      findingGroups: [] as FindingGroup[],
+      findingCounts: [] as FindingCount[],
+      expandedFindingGroups: {} as Record<string, boolean>,
       darkMode: false,
       directiveWarning: '' as string,
       valueWarnings: {} as Record<string, string>,
@@ -594,6 +604,17 @@ export class EditorApp {
         this.updateUrl();
       },
 
+      // Fill the editor with a realistic policy so a first visit shows the builder and findings.
+      loadExample() {
+        this.projectName = EXAMPLE_POLICY.projectName;
+        this.projectUrl = EXAMPLE_POLICY.projectUrl;
+        this.rawCsp = EXAMPLE_POLICY.policy;
+        this.showTemplates = false;
+        this.showQuiz = false;
+        this.clearFetchedPolicies();
+        this.parseCsp();
+      },
+
       applyTemplate(templateId: string) {
         const policy = app.templateService.applyTemplate(templateId);
         if (policy) {
@@ -757,6 +778,42 @@ export class EditorApp {
       evaluateFindings() {
         const csp = this.generateCsp();
         this.findings = app.evaluator.evaluate(csp);
+        this.findingGroups = groupFindings(this.findings);
+        this.findingCounts = countFindingsBySeverity(this.findings);
+      },
+
+      isFindingGroupExpanded(group: FindingGroup): boolean {
+        return !!this.expandedFindingGroups[group.key];
+      },
+
+      toggleFindingGroup(group: FindingGroup) {
+        this.expandedFindingGroups = {
+          ...this.expandedFindingGroups,
+          [group.key]: !this.expandedFindingGroups[group.key],
+        };
+      },
+
+      visibleFindingValues(group: FindingGroup): string[] {
+        if (this.isFindingGroupExpanded(group)) return group.values;
+        return group.values.slice(0, FINDING_VALUES_PREVIEW);
+      },
+
+      hiddenFindingValueCount(group: FindingGroup): number {
+        return Math.max(0, group.values.length - FINDING_VALUES_PREVIEW);
+      },
+
+      findingValuesLabel(group: FindingGroup): string {
+        return group.values.length === 1 ? 'Value:' : `${group.values.length} values:`;
+      },
+
+      findingValuesToggleLabel(group: FindingGroup): string {
+        return this.isFindingGroupExpanded(group)
+          ? 'Show fewer'
+          : `+${this.hiddenFindingValueCount(group)} more`;
+      },
+
+      findingCountLabel(count: FindingCount): string {
+        return `${count.count} ${count.severityLabel}`;
       },
 
       // --- URL Tester ---
@@ -782,7 +839,7 @@ export class EditorApp {
         }
       },
 
-      getSeverityColor(finding: EvaluationFinding): string {
+      getSeverityColor(finding: { severityLabel: string }): string {
         switch (finding.severityLabel) {
           case 'High':
             return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800';

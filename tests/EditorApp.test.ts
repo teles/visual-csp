@@ -961,6 +961,103 @@ describe('EditorApp', () => {
     });
   });
 
+  describe('grouped findings', () => {
+    const noBypass = "No bypass found; make sure that this URL doesn't serve JSONP replies or Angular libraries.";
+    const possible = (value: string): EvaluationFinding => ({
+      directive: 'script-src',
+      description: noBypass,
+      severity: 50,
+      severityLabel: 'Medium (Possible)',
+      value,
+    });
+
+    it('groups and counts findings whenever the policy is evaluated', () => {
+      vi.mocked(mockEvaluator.evaluate).mockReturnValue([
+        possible('a.example.com'),
+        { directive: 'script-src', description: "'unsafe-inline' allows...", severity: 10, severityLabel: 'High', value: "'unsafe-inline'" },
+        possible('b.example.com'),
+      ]);
+      const data = app.createAlpineData();
+      data.directives = { 'script-src': ["'self'"] };
+
+      data.evaluateFindings();
+
+      expect(data.findings).toHaveLength(3);
+      expect(data.findingGroups.map((g) => g.severityLabel)).toEqual(['High', 'Medium (Possible)']);
+      expect(data.findingGroups[1].values).toEqual(['a.example.com', 'b.example.com']);
+      expect(data.findingCounts.map((c) => data.findingCountLabel(c))).toEqual(['1 High', '2 Medium (Possible)']);
+    });
+
+    it('shows the first values of a long group and the rest on request', () => {
+      const values = Array.from({ length: 9 }, (_, i) => `host${i}.example.com`);
+      vi.mocked(mockEvaluator.evaluate).mockReturnValue(values.map(possible));
+      const data = app.createAlpineData();
+      data.evaluateFindings();
+      const group = data.findingGroups[0];
+
+      expect(data.findingValuesLabel(group)).toBe('9 values:');
+      expect(data.visibleFindingValues(group)).toHaveLength(6);
+      expect(data.hiddenFindingValueCount(group)).toBe(3);
+      expect(data.findingValuesToggleLabel(group)).toBe('+3 more');
+
+      data.toggleFindingGroup(group);
+      expect(data.visibleFindingValues(group)).toEqual(values);
+      expect(data.findingValuesToggleLabel(group)).toBe('Show fewer');
+
+      data.toggleFindingGroup(group);
+      expect(data.visibleFindingValues(group)).toHaveLength(6);
+    });
+
+    it('labels a single value', () => {
+      vi.mocked(mockEvaluator.evaluate).mockReturnValue([possible('a.example.com')]);
+      const data = app.createAlpineData();
+      data.evaluateFindings();
+
+      expect(data.findingValuesLabel(data.findingGroups[0])).toBe('Value:');
+      expect(data.hiddenFindingValueCount(data.findingGroups[0])).toBe(0);
+    });
+
+    it('clears the groups when the editor is reset', () => {
+      vi.mocked(mockEvaluator.evaluate).mockReturnValueOnce([possible('a.example.com')]);
+      const data = app.createAlpineData();
+      data.evaluateFindings();
+      expect(data.findingGroups).toHaveLength(1);
+
+      data.resetEditor();
+
+      expect(data.findingGroups).toEqual([]);
+      expect(data.findingCounts).toEqual([]);
+    });
+  });
+
+  describe('example policy', () => {
+    it('loads the example as if it had been pasted, with a project name and URL', () => {
+      const data = app.createAlpineData();
+      data.showTemplates = true;
+      data.showQuiz = true;
+
+      data.loadExample();
+
+      expect(data.projectName).toBe('Example Store');
+      expect(data.projectUrl).toBe('https://example.com');
+      expect(data.rawCsp).toContain("script-src 'self' 'unsafe-inline'");
+      expect(mockParser.parse).toHaveBeenCalledWith(data.rawCsp);
+      expect(Object.keys(data.directives)).toContain('script-src');
+      expect(data.showTemplates).toBe(false);
+      expect(data.showQuiz).toBe(false);
+      expect(mockUrlState.save).toHaveBeenCalled();
+    });
+
+    it('replaces policies fetched from a website', () => {
+      const data = app.createAlpineData();
+      data.fetchedPolicies = [{ policy: "default-src 'self'", reportOnly: false }];
+
+      data.loadExample();
+
+      expect(data.fetchedPolicies).toEqual([]);
+    });
+  });
+
   describe('panel toggles', () => {
     it('toggles templates and closes the quiz', () => {
       const data = app.createAlpineData();

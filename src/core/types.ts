@@ -40,6 +40,31 @@ export interface EvaluationFinding {
 }
 
 /**
+ * Findings that share a directive, severity and description, shown as one card.
+ * The evaluator repeats the same advice for every allowlisted host; grouping
+ * keeps the high-severity findings from drowning in near-duplicates.
+ */
+export interface FindingGroup {
+  /** Stable identifier for the group, usable as a list key. */
+  key: string;
+  directive: string;
+  description: string;
+  severity: Severity;
+  severityLabel: string;
+  /** The distinct values the finding was raised for, in the order found. */
+  values: string[];
+}
+
+/**
+ * How many findings share a severity, for the summary above the list.
+ */
+export interface FindingCount {
+  severity: Severity;
+  severityLabel: string;
+  count: number;
+}
+
+/**
  * Contract for parsing CSP strings.
  * Single Responsibility: only handles string -> structured data.
  */
