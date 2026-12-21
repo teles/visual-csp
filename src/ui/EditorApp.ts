@@ -1,8 +1,12 @@
 import type {
+  AllowOption,
+  AllowSuggestion,
   ChipColor,
   ColoredToken,
   CspDirectives,
   EvaluationFinding,
+  FindingCount,
+  FindingGroup,
   IChipColorizer,
   IClipboardService,
   ICspEvaluator,
@@ -22,7 +26,13 @@ import type {
   UrlMatchResult,
 } from '../core/types';
 import { CSP_KEYWORDS, RESOURCE_TYPE_OPTIONS } from '../core/types';
+import { countFindingsBySeverity, groupFindings } from '../core/CspFindingGroups';
+import { EXAMPLE_POLICY } from '../core/CspExample';
+import { newHighFindings, suggestAllowChange } from '../core/CspAllowAdvisor';
 import type { FetchedPolicy, ICspClipperService } from '../services/CspClipperService';
+
+/** Values shown on a finding card before the rest hide behind "show all". */
+const FINDING_VALUES_PREVIEW = 6;
 
 /** Text colors for each value category in the highlighted policy. */
 const VALUE_TOKEN_CLASSES: Record<ChipColor['category'], string> = {
@@ -79,6 +89,9 @@ export class EditorApp {
       projectName: '',
       projectUrl: '',
       findings: [] as EvaluationFinding[],
+      findingGroups: [] as FindingGroup[],
+      findingCounts: [] as FindingCount[],
+      expandedFindingGroups: {} as Record<string, boolean>,
       darkMode: false,
       directiveWarning: '' as string,
       valueWarnings: {} as Record<string, string>,
@@ -109,6 +122,8 @@ export class EditorApp {
       urlTestType: 'script' as ResourceType,
       urlTestResult: null as UrlMatchResult | null,
       urlTestError: '',
+      allowSuggestion: null as AllowSuggestion | null,
+      allowRisks: {} as Record<string, EvaluationFinding[]>,
 
       // Alpine lifecycle
       init() {
@@ -590,8 +605,21 @@ export class EditorApp {
         this.directiveFilter = '';
         this.urlTestResult = null;
         this.urlTestError = '';
+        this.allowSuggestion = null;
+        this.allowRisks = {};
         this.clearFetchedPolicies();
         this.updateUrl();
+      },
+
+      // Fill the editor with a realistic policy so a first visit shows the builder and findings.
+      loadExample() {
+        this.projectName = EXAMPLE_POLICY.projectName;
+        this.projectUrl = EXAMPLE_POLICY.projectUrl;
+        this.rawCsp = EXAMPLE_POLICY.policy;
+        this.showTemplates = false;
+        this.showQuiz = false;
+        this.clearFetchedPolicies();
+        this.parseCsp();
       },
 
       applyTemplate(templateId: string) {
@@ -757,6 +785,42 @@ export class EditorApp {
       evaluateFindings() {
         const csp = this.generateCsp();
         this.findings = app.evaluator.evaluate(csp);
+        this.findingGroups = groupFindings(this.findings);
+        this.findingCounts = countFindingsBySeverity(this.findings);
+      },
+
+      isFindingGroupExpanded(group: FindingGroup): boolean {
+        return !!this.expandedFindingGroups[group.key];
+      },
+
+      toggleFindingGroup(group: FindingGroup) {
+        this.expandedFindingGroups = {
+          ...this.expandedFindingGroups,
+          [group.key]: !this.expandedFindingGroups[group.key],
+        };
+      },
+
+      visibleFindingValues(group: FindingGroup): string[] {
+        if (this.isFindingGroupExpanded(group)) return group.values;
+        return group.values.slice(0, FINDING_VALUES_PREVIEW);
+      },
+
+      hiddenFindingValueCount(group: FindingGroup): number {
+        return Math.max(0, group.values.length - FINDING_VALUES_PREVIEW);
+      },
+
+      findingValuesLabel(group: FindingGroup): string {
+        return group.values.length === 1 ? 'Value:' : `${group.values.length} values:`;
+      },
+
+      findingValuesToggleLabel(group: FindingGroup): string {
+        return this.isFindingGroupExpanded(group)
+          ? 'Show fewer'
+          : `+${this.hiddenFindingValueCount(group)} more`;
+      },
+
+      findingCountLabel(count: FindingCount): string {
+        return `${count.count} ${count.severityLabel}`;
       },
 
       // --- URL Tester ---
@@ -773,6 +837,39 @@ export class EditorApp {
           this.urlTestResult = null;
           this.urlTestError = err instanceof Error ? err.message : 'Could not test this URL.';
         }
+        this.updateAllowSuggestion();
+      },
+
+      // For a blocked URL, work out how to allow it and which options would add high findings.
+      updateAllowSuggestion() {
+        const result = this.urlTestResult;
+        const suggestion = result ? suggestAllowChange(this.directives, result, this.projectUrl) : null;
+        const risks: Record<string, EvaluationFinding[]> = {};
+        for (const option of suggestion?.options ?? []) {
+          const after = app.evaluator.evaluate(app.generator.generate(option.directives));
+          risks[option.id] = newHighFindings(this.findings, after);
+        }
+        this.allowSuggestion = suggestion;
+        this.allowRisks = risks;
+      },
+
+      applyAllowOption(option: AllowOption) {
+        this.directives = { ...option.directives };
+        this.updateUrl();
+        this.displayToast(`Updated ${option.directive}`, 'success');
+      },
+
+      allowOptionPreview(option: AllowOption): string {
+        return `${option.directive} ${option.values.join(' ')}`;
+      },
+
+      // The directive line without the new source, which the page shows highlighted after it.
+      allowOptionPreviewBase(option: AllowOption): string {
+        return [option.directive, ...option.values.slice(0, -1)].join(' ');
+      },
+
+      allowOptionRisks(option: AllowOption): EvaluationFinding[] {
+        return this.allowRisks[option.id] ?? [];
       },
 
       // Keep a shown result in sync while the policy is edited.
@@ -782,7 +879,7 @@ export class EditorApp {
         }
       },
 
-      getSeverityColor(finding: EvaluationFinding): string {
+      getSeverityColor(finding: { severityLabel: string }): string {
         switch (finding.severityLabel) {
           case 'High':
             return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800';

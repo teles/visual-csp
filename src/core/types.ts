@@ -40,6 +40,31 @@ export interface EvaluationFinding {
 }
 
 /**
+ * Findings that share a directive, severity and description, shown as one card.
+ * The evaluator repeats the same advice for every allowlisted host; grouping
+ * keeps the high-severity findings from drowning in near-duplicates.
+ */
+export interface FindingGroup {
+  /** Stable identifier for the group, usable as a list key. */
+  key: string;
+  directive: string;
+  description: string;
+  severity: Severity;
+  severityLabel: string;
+  /** The distinct values the finding was raised for, in the order found. */
+  values: string[];
+}
+
+/**
+ * How many findings share a severity, for the summary above the list.
+ */
+export interface FindingCount {
+  severity: Severity;
+  severityLabel: string;
+  count: number;
+}
+
+/**
  * Contract for parsing CSP strings.
  * Single Responsibility: only handles string -> structured data.
  */
@@ -332,6 +357,35 @@ export interface UrlMatchResult {
   reason: string;
   /** Extra caveats (strict-dynamic, mixed content, 'self' without page URL...). */
   notes: string[];
+}
+
+/**
+ * One way to change a policy so that a blocked URL is allowed.
+ */
+export interface AllowOption {
+  /** Stable identifier: 'precise', 'wildcard' or 'broader'. */
+  id: string;
+  /** What the change does, e.g. "Add https://cdn.example.com to script-src". */
+  title: string;
+  /** Why this option, and what else it affects. */
+  detail: string;
+  /** Directive that is changed or created. */
+  directive: string;
+  /** Source expression being allowed. */
+  source: string;
+  /** The directive's full value list after the change. */
+  values: string[];
+  /** The whole policy after the change. */
+  directives: CspDirectives;
+}
+
+/**
+ * Advice for a blocked URL: the ways to allow it, most precise first, and
+ * caveats that no policy change fixes ('strict-dynamic', mixed content).
+ */
+export interface AllowSuggestion {
+  options: AllowOption[];
+  advice: string[];
 }
 
 /**

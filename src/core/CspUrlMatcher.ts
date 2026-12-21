@@ -4,7 +4,7 @@ import type { CspDirectives, ICspUrlMatcher, ResourceType, UrlMatchResult } from
  * Directive the browser checks first for each kind of request
  * (the CSP3 "effective directive").
  */
-const EFFECTIVE_DIRECTIVE: Record<ResourceType, string> = {
+export const EFFECTIVE_DIRECTIVE: Record<ResourceType, string> = {
   script: 'script-src-elem',
   style: 'style-src-elem',
   img: 'img-src',
@@ -24,7 +24,7 @@ const EFFECTIVE_DIRECTIVE: Record<ResourceType, string> = {
  * CSP3 directive fallback lists. Directives not listed here
  * (form-action, frame-ancestors, base-uri) never fall back.
  */
-const FALLBACKS: Record<string, string[]> = {
+export const FALLBACKS: Record<string, string[]> = {
   'script-src-elem': ['script-src-elem', 'script-src', 'default-src'],
   'style-src-elem': ['style-src-elem', 'style-src', 'default-src'],
   'worker-src': ['worker-src', 'child-src', 'script-src', 'default-src'],
