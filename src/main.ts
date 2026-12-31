@@ -1,5 +1,6 @@
 // CSP build: evaluates expressions without eval, so the site's CSP can drop 'unsafe-eval'.
 import Alpine from '@alpinejs/csp';
+import collapse from '@alpinejs/collapse';
 import { CspParser, CspGenerator, CspSecurityEvaluator, CspValidator, CspUrlMatcher } from './core';
 import { CspTemplateService } from './core/CspTemplates';
 import { CspQuiz } from './core/CspQuiz';
@@ -38,6 +39,9 @@ const editorApp = new EditorApp(
   cspClipper,
   urlMatcher
 );
+
+// x-collapse animates directive cards as they open and close
+Alpine.plugin(collapse);
 
 // Register Alpine.js component
 Alpine.data('cspEditor', () => editorApp.createAlpineData());

@@ -4,3 +4,10 @@ declare module '@alpinejs/csp' {
   const alpine: Alpine;
   export default alpine;
 }
+
+// @alpinejs/collapse ships without types; it is a plugin for Alpine.plugin().
+declare module '@alpinejs/collapse' {
+  import type { PluginCallback } from 'alpinejs';
+  const collapse: PluginCallback;
+  export default collapse;
+}
