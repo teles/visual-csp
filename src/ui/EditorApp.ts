@@ -2,6 +2,7 @@ import type {
   AllowOption,
   AllowSuggestion,
   ChipColor,
+  ChipFinding,
   ColoredToken,
   CspDirectives,
   EvaluationFinding,
@@ -27,6 +28,7 @@ import type {
 } from '../core/types';
 import { CSP_KEYWORDS, RESOURCE_TYPE_OPTIONS } from '../core/types';
 import { countFindingsBySeverity, groupFindings } from '../core/CspFindingGroups';
+import { chipFindingKey, indexFindingsByChip } from '../core/CspChipFindings';
 import { EXAMPLE_POLICY } from '../core/CspExample';
 import { newHighFindings, suggestAllowChange } from '../core/CspAllowAdvisor';
 import type { FetchedPolicy, ICspClipperService } from '../services/CspClipperService';
@@ -45,6 +47,44 @@ const VALUE_TOKEN_CLASSES: Record<ChipColor['category'], string> = {
 };
 const DIRECTIVE_TOKEN_CLASSES = 'text-indigo-700 dark:text-indigo-300 font-semibold';
 const SEPARATOR_TOKEN_CLASSES = 'text-slate-400 dark:text-slate-500';
+
+/**
+ * Marker on a chip whose value has a finding, by the severity of the worst one.
+ * A filled dot is a confirmed finding and a ring is one the evaluator could not
+ * confirm ("Possible"). It is a separate dot because the chip's own color already
+ * says what kind of value it is. Info-level findings get no marker.
+ */
+const CHIP_MARKER_CLASSES: Record<string, string> = {
+  High: 'bg-red-500 border-red-500',
+  Syntax: 'bg-yellow-400 border-yellow-400',
+  Medium: 'bg-orange-500 border-orange-500',
+  'High (Possible)': 'border-red-500',
+  'Medium (Possible)': 'border-orange-500',
+};
+
+/** Ring around the chip a finding was just followed to. */
+const CHIP_HIGHLIGHT_CLASSES =
+  'ring-2 ring-indigo-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-800';
+
+/** How long that ring stays, in milliseconds. */
+const CHIP_HIGHLIGHT_MS = 2500;
+
+function findChipElement(key: string): HTMLElement | null {
+  const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-chip]'));
+  return chips.find((chip) => chip.dataset.chip === key) ?? null;
+}
+
+function findDirectiveCard(directive: string): HTMLElement | null {
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-directive]'));
+  return cards.find((card) => card.dataset.directive === directive) ?? null;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 /**
  * Main Alpine.js component for the Visual CSP Editor.
@@ -78,6 +118,7 @@ export class EditorApp {
   createAlpineData() {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const app = this;
+    let chipHighlightTimer: ReturnType<typeof setTimeout> | undefined;
 
     return {
       // State
@@ -92,6 +133,8 @@ export class EditorApp {
       findingGroups: [] as FindingGroup[],
       findingCounts: [] as FindingCount[],
       expandedFindingGroups: {} as Record<string, boolean>,
+      chipFindings: {} as Record<string, ChipFinding>,
+      highlightedChip: '',
       darkMode: false,
       directiveWarning: '' as string,
       valueWarnings: {} as Record<string, string>,
@@ -787,6 +830,7 @@ export class EditorApp {
         this.findings = app.evaluator.evaluate(csp);
         this.findingGroups = groupFindings(this.findings);
         this.findingCounts = countFindingsBySeverity(this.findings);
+        this.chipFindings = indexFindingsByChip(this.findings);
       },
 
       isFindingGroupExpanded(group: FindingGroup): boolean {
@@ -821,6 +865,78 @@ export class EditorApp {
 
       findingCountLabel(count: FindingCount): string {
         return `${count.count} ${count.severityLabel}`;
+      },
+
+      findingValueTitle(group: FindingGroup, value: string): string {
+        return `Show ${value} in ${group.directive}`;
+      },
+
+      // --- Findings on chips ---
+      getChipKey(directive: string, value: string): string {
+        return chipFindingKey(directive, value);
+      },
+
+      getChipFinding(directive: string, value: string): ChipFinding | null {
+        return this.chipFindings[chipFindingKey(directive, value)] ?? null;
+      },
+
+      getChipMarkerClass(directive: string, value: string): string {
+        const finding = this.getChipFinding(directive, value);
+        return finding ? (CHIP_MARKER_CLASSES[finding.severityLabel] ?? '') : '';
+      },
+
+      hasChipMarker(directive: string, value: string): boolean {
+        return this.getChipMarkerClass(directive, value) !== '';
+      },
+
+      // Read by screen readers in place of the dot.
+      getChipMarkerLabel(directive: string, value: string): string {
+        const finding = this.getChipFinding(directive, value);
+        return finding ? `${finding.severityLabel} finding: ` : '';
+      },
+
+      // Tooltip with the findings for a value; null leaves the chip without a title.
+      getChipTitle(directive: string, value: string): string | null {
+        const finding = this.getChipFinding(directive, value);
+        return finding ? finding.descriptions.join('\n') : null;
+      },
+
+      isChipHighlighted(directive: string, value: string): boolean {
+        return this.highlightedChip === chipFindingKey(directive, value);
+      },
+
+      getChipClasses(directive: string, value: string): string {
+        const color = this.getChipColor(value);
+        return this.isChipHighlighted(directive, value) ? `${color} ${CHIP_HIGHLIGHT_CLASSES}` : color;
+      },
+
+      // Follow a finding to the chip it was raised for: reveal it, scroll to it and ring it for a moment.
+      showFindingValue(directive: string, value: string) {
+        if (this.collapsedDirectives[directive]) {
+          this.collapsedDirectives[directive] = false;
+        }
+        // The search filter may be hiding the directive.
+        if (!(directive in this.filteredDirectives)) {
+          this.directiveFilter = '';
+        }
+
+        const key = chipFindingKey(directive, value);
+        this.highlightedChip = key;
+        clearTimeout(chipHighlightTimer);
+        chipHighlightTimer = setTimeout(() => {
+          this.highlightedChip = '';
+        }, CHIP_HIGHLIGHT_MS);
+
+        // The card is re-rendered after this call returns, so look for the chip then.
+        setTimeout(() => {
+          const target = findChipElement(key) ?? findDirectiveCard(directive);
+          if (!target) return;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({
+            block: 'center',
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          });
+        }, 0);
       },
 
       // --- URL Tester ---

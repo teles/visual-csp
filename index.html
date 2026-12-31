@@ -696,6 +696,7 @@
                         'opacity-50 scale-95': isDragging(directive),
                         'cursor-move': !directiveFilter
                       }"
+                      :data-directive="directive"
                       :draggable="!directiveFilter"
                       @dragstart="onDragStart(directive)"
                       @dragend="onDragEnd()"
@@ -779,9 +780,18 @@
                     <div class="flex flex-wrap gap-2 mb-4">
                       <template x-for="(val, index) in values" :key="index">
                         <span 
-                          class="mono text-xs px-2 py-1 border rounded-md font-medium inline-flex items-center"
-                          :class="getChipColor(val)"
+                          class="mono text-xs px-2 py-1 border rounded-md font-medium inline-flex items-center transition-shadow focus:outline-none"
+                          :class="getChipClasses(directive, val)"
+                          :data-chip="getChipKey(directive, val)"
+                          :title="getChipTitle(directive, val)"
+                          tabindex="-1"
                         >
+                          <!-- Finding marker: filled dot = confirmed, ring = possible -->
+                          <span
+                            x-show="hasChipMarker(directive, val)"
+                            class="w-2.5 h-2.5 mr-1.5 shrink-0 rounded-full border-2"
+                            :class="getChipMarkerClass(directive, val)"
+                          ><span class="sr-only" x-text="getChipMarkerLabel(directive, val)"></span></span>
                           <span x-text="val"></span>
                           <button 
                             @click="removeValue(directive, index)"
@@ -1057,7 +1067,13 @@
                     <div x-show="group.values.length > 0" class="mt-2 flex flex-wrap items-center gap-1.5">
                       <span class="text-xs text-gray-500 dark:text-gray-400" x-text="findingValuesLabel(group)"></span>
                       <template x-for="value in visibleFindingValues(group)" :key="value">
-                        <span class="mono text-xs px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300" x-text="value"></span>
+                        <button
+                          type="button"
+                          @click="showFindingValue(group.directive, value)"
+                          :title="findingValueTitle(group, value)"
+                          class="mono text-xs px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-700 dark:hover:border-indigo-500 dark:hover:text-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors cursor-pointer"
+                          x-text="value"
+                        ></button>
                       </template>
                       <button
                         x-show="hiddenFindingValueCount(group) > 0"
@@ -1160,6 +1176,23 @@
                   </div>
                   <span class="text-xs text-slate-600 dark:text-slate-400 ml-5 font-mono">* (Universal)</span>
                 </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 dark:text-slate-400">
+                <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Finding on a value</span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 bg-red-500 border-red-500"></span>High
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 bg-orange-500 border-orange-500"></span>Medium
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 bg-yellow-400 border-yellow-400"></span>Syntax
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-red-500"></span>
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-orange-500"></span>Possible, needs review
+                </span>
+                <span>Hover a value to read the finding.</span>
               </div>
             </div>
           </section>

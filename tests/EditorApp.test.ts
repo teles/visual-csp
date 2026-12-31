@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EditorApp } from '../src/ui/EditorApp';
 import type {
   ICspParser,
@@ -1027,6 +1027,210 @@ describe('EditorApp', () => {
 
       expect(data.findingGroups).toEqual([]);
       expect(data.findingCounts).toEqual([]);
+    });
+  });
+
+  describe('findings on chips', () => {
+    const unsafeInline: EvaluationFinding = {
+      directive: 'script-src',
+      description: "'unsafe-inline' allows the execution of unsafe in-page scripts and event handlers.",
+      severity: 10,
+      severityLabel: 'High',
+      value: "'unsafe-inline'",
+    };
+    const noBypass: EvaluationFinding = {
+      directive: 'script-src',
+      description: 'No bypass found.',
+      severity: 50,
+      severityLabel: 'Medium (Possible)',
+      value: 'a.example.com',
+    };
+    const info: EvaluationFinding = {
+      directive: 'script-src',
+      description: 'Just so you know.',
+      severity: 60,
+      severityLabel: 'Info',
+      value: 'b.example.com',
+    };
+
+    function createEvaluated(findings: EvaluationFinding[]) {
+      vi.mocked(mockEvaluator.evaluate).mockReturnValue(findings);
+      const data = app.createAlpineData();
+      data.directives = {
+        'script-src': ["'self'", "'unsafe-inline'", 'a.example.com', 'b.example.com'],
+        'img-src': ['a.example.com'],
+      };
+      data.evaluateFindings();
+      return data;
+    }
+
+    function addElement(attribute: string, value: string): HTMLElement {
+      const element = document.createElement('span');
+      element.setAttribute(attribute, value);
+      element.tabIndex = -1;
+      document.body.appendChild(element);
+      return element;
+    }
+
+    let scrollIntoView: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // jsdom does not implement scrollIntoView.
+      scrollIntoView = vi.fn();
+      Object.defineProperty(Element.prototype, 'scrollIntoView', {
+        configurable: true,
+        writable: true,
+        value: scrollIntoView,
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      document.body.innerHTML = '';
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
+
+    it('marks a value with a confirmed finding with a filled dot and describes it', () => {
+      const data = createEvaluated([unsafeInline, noBypass]);
+
+      expect(data.hasChipMarker('script-src', "'unsafe-inline'")).toBe(true);
+      expect(data.getChipMarkerClass('script-src', "'unsafe-inline'")).toBe('bg-red-500 border-red-500');
+      expect(data.getChipMarkerLabel('script-src', "'unsafe-inline'")).toBe('High finding: ');
+      expect(data.getChipTitle('script-src', "'unsafe-inline'")).toBe(`High: ${unsafeInline.description}`);
+    });
+
+    it('marks a value with a possible finding with a ring', () => {
+      const data = createEvaluated([unsafeInline, noBypass]);
+
+      expect(data.getChipMarkerClass('script-src', 'a.example.com')).toBe('border-orange-500');
+      expect(data.getChipTitle('script-src', 'a.example.com')).toBe('Medium (Possible): No bypass found.');
+    });
+
+    it('leaves values without findings unmarked, including the same value in another directive', () => {
+      const data = createEvaluated([unsafeInline, noBypass]);
+
+      expect(data.hasChipMarker('script-src', "'self'")).toBe(false);
+      expect(data.getChipTitle('script-src', "'self'")).toBeNull();
+      expect(data.getChipMarkerLabel('script-src', "'self'")).toBe('');
+      expect(data.hasChipMarker('img-src', 'a.example.com')).toBe(false);
+    });
+
+    it('describes an info finding without marking the value', () => {
+      const data = createEvaluated([info]);
+
+      expect(data.hasChipMarker('script-src', 'b.example.com')).toBe(false);
+      expect(data.getChipTitle('script-src', 'b.example.com')).toBe('Info: Just so you know.');
+    });
+
+    it('updates the markers when the policy is evaluated again', () => {
+      const data = createEvaluated([unsafeInline]);
+      expect(data.hasChipMarker('script-src', "'unsafe-inline'")).toBe(true);
+
+      vi.mocked(mockEvaluator.evaluate).mockReturnValue([]);
+      data.removeValue('script-src', 1);
+
+      expect(data.chipFindings).toEqual({});
+      expect(data.hasChipMarker('script-src', "'unsafe-inline'")).toBe(false);
+    });
+
+    it('labels the button that follows a finding to its value', () => {
+      const data = createEvaluated([unsafeInline]);
+
+      expect(data.findingValueTitle(data.findingGroups[0], "'unsafe-inline'")).toBe("Show 'unsafe-inline' in script-src");
+    });
+
+    it('follows a finding to its chip: scrolls to it, focuses it and rings it for a moment', () => {
+      const data = createEvaluated([unsafeInline]);
+      const chip = addElement('data-chip', data.getChipKey('script-src', "'unsafe-inline'"));
+      addElement('data-chip', data.getChipKey('script-src', "'self'"));
+
+      data.showFindingValue('script-src', "'unsafe-inline'");
+
+      expect(data.isChipHighlighted('script-src', "'unsafe-inline'")).toBe(true);
+      expect(data.isChipHighlighted('script-src', "'self'")).toBe(false);
+      expect(data.getChipClasses('script-src', "'unsafe-inline'")).toContain('ring-2');
+      expect(data.getChipClasses('script-src', "'self'")).toBe('bg-blue-100 text-blue-800 border-blue-200');
+
+      vi.advanceTimersByTime(0);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.instances[0]).toBe(chip);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+      expect(document.activeElement).toBe(chip);
+
+      vi.advanceTimersByTime(2500);
+      expect(data.isChipHighlighted('script-src', "'unsafe-inline'")).toBe(false);
+    });
+
+    it('does not animate the scroll when the user prefers reduced motion', () => {
+      vi.mocked(window.matchMedia).mockImplementation(
+        (query: string) => ({ matches: query.includes('reduce'), media: query }) as MediaQueryList
+      );
+      const data = createEvaluated([unsafeInline]);
+      addElement('data-chip', data.getChipKey('script-src', "'unsafe-inline'"));
+
+      data.showFindingValue('script-src', "'unsafe-inline'");
+      vi.advanceTimersByTime(0);
+
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+    });
+
+    it('expands a collapsed directive before showing the chip', () => {
+      const data = createEvaluated([unsafeInline]);
+      data.toggleCollapse('script-src');
+      data.toggleCollapse('img-src');
+
+      data.showFindingValue('script-src', "'unsafe-inline'");
+
+      expect(data.isCollapsed('script-src')).toBe(false);
+      expect(data.isCollapsed('img-src')).toBe(true);
+    });
+
+    it('clears a search filter that hides the directive, and keeps one that does not', () => {
+      const data = createEvaluated([unsafeInline]);
+
+      data.directiveFilter = 'img-src';
+      data.showFindingValue('script-src', "'unsafe-inline'");
+      expect(data.directiveFilter).toBe('');
+
+      data.directiveFilter = 'example';
+      data.showFindingValue('script-src', "'unsafe-inline'");
+      expect(data.directiveFilter).toBe('example');
+    });
+
+    it('restarts the ring when another finding is followed', () => {
+      const data = createEvaluated([unsafeInline, noBypass]);
+
+      data.showFindingValue('script-src', "'unsafe-inline'");
+      vi.advanceTimersByTime(2000);
+      data.showFindingValue('script-src', 'a.example.com');
+      vi.advanceTimersByTime(2000);
+
+      expect(data.isChipHighlighted('script-src', "'unsafe-inline'")).toBe(false);
+      expect(data.isChipHighlighted('script-src', 'a.example.com')).toBe(true);
+
+      vi.advanceTimersByTime(500);
+      expect(data.isChipHighlighted('script-src', 'a.example.com')).toBe(false);
+    });
+
+    it('scrolls to the directive card when the chip is not on the page', () => {
+      const data = createEvaluated([unsafeInline]);
+      const card = addElement('data-directive', 'script-src');
+      addElement('data-directive', 'img-src');
+
+      data.showFindingValue('script-src', "'unsafe-inline'");
+      vi.advanceTimersByTime(0);
+
+      expect(scrollIntoView.mock.instances[0]).toBe(card);
+    });
+
+    it('does nothing more when neither the chip nor its card is on the page', () => {
+      const data = createEvaluated([unsafeInline]);
+
+      data.showFindingValue('script-src', "'unsafe-inline'");
+      vi.advanceTimersByTime(0);
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
     });
   });
 
