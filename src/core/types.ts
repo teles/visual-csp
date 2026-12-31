@@ -56,6 +56,17 @@ export interface FindingGroup {
 }
 
 /**
+ * The findings raised for one value of one directive, shown as a marker on its chip.
+ */
+export interface ChipFinding {
+  /** The most severe finding for the value. */
+  severity: Severity;
+  severityLabel: string;
+  /** One "Severity: description" line per distinct finding, most severe first. */
+  descriptions: string[];
+}
+
+/**
  * How many findings share a severity, for the summary above the list.
  */
 export interface FindingCount {

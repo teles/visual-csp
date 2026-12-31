@@ -4,6 +4,7 @@ export { CspSecurityEvaluator } from './CspSecurityEvaluator';
 export { CspValidator } from './CspValidator';
 export { CspUrlMatcher } from './CspUrlMatcher';
 export { groupFindings, countFindingsBySeverity } from './CspFindingGroups';
+export { chipFindingKey, indexFindingsByChip } from './CspChipFindings';
 export { EXAMPLE_POLICY } from './CspExample';
 export { suggestAllowChange, newHighFindings } from './CspAllowAdvisor';
 export type {
@@ -13,6 +14,7 @@ export type {
   EvaluationFinding,
   FindingGroup,
   FindingCount,
+  ChipFinding,
   ValidationResult,
   ICspParser,
   ICspGenerator,
