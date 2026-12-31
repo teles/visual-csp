@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.1
+
+Released on 2026-12-31.
+
+### Bug Fixes
+
+- **editor**: install the Alpine collapse plugin the directive cards use ([317c7d6](https://github.com/teles/visual-csp/commit/317c7d6d4d4a0450936047ccb70d9c63c6051366))
+
+### Other Changes
+
+- Merge pull request #33 from teles/fix/alpine-collapse-plugin ([5d8bde2](https://github.com/teles/visual-csp/commit/5d8bde2c9cd243fddeaa4fd54b8f2d93db5228ab))
+- Merge pull request #32 from teles/ci/zero-release-v1.3.0 ([5d6ec75](https://github.com/teles/visual-csp/commit/5d6ec755e3b1ab443aa3f93b9018a924347af081))
+- ci(release): update zero-release to v1.3.0 ([3e58572](https://github.com/teles/visual-csp/commit/3e585721c8a89d6e979b9ef58743e1595bfed479))
+
+[Compare changes](https://github.com/teles/visual-csp/compare/v1.2.0...v1.2.1)
+
 ## v1.2.0
 
 Released on 2026-12-21.
