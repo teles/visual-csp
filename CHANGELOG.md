@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.0
+
+Released on 2026-12-31.
+
+### Features
+
+- **editor**: mark values that have findings and jump to them from a finding ([39aa58b](https://github.com/teles/visual-csp/commit/39aa58bf9fb668b207790a277d1c8ab1f792e493))
+
+### Other Changes
+
+- Merge pull request #34 from teles/feat/findings-on-chips ([fefbcda](https://github.com/teles/visual-csp/commit/fefbcda0a25684eddabe4bcd80f0d7753ce80cb2))
+
+[Compare changes](https://github.com/teles/visual-csp/compare/v1.2.1...v1.3.0)
+
 ## v1.2.1
 
 Released on 2026-12-31.
