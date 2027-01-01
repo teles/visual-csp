@@ -1,5 +1,8 @@
 import type { CspDirectives, ICspParser } from './types';
 
+/** The content attribute of a pasted <meta ...> tag, in double or single quotes. */
+const META_CONTENT = /^<meta\b[^>]*?\scontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
+
 /**
  * Parses raw CSP strings into structured directive data.
  * Handles common edge cases like HTTP header prefixes.
@@ -59,7 +62,7 @@ export class CspParser implements ICspParser {
 
   private splitPolicies(raw: string): string[] {
     // Strip HTTP header prefix if present (e.g., from curl/devtools copy)
-    const cleaned = raw.replace(
+    const cleaned = this.unwrap(raw).replace(
       /^content-security-policy(-report-only)?:\s*/i,
       ''
     );
@@ -69,6 +72,26 @@ export class CspParser implements ICspParser {
       .split(',')
       .map((p) => p.trim())
       .filter((p) => p.length > 0);
+  }
+
+  /**
+   * Remove what usually comes around a pasted policy: surrounding whitespace,
+   * one pair of outer quotes, or the <meta http-equiv> tag that carries it.
+   */
+  private unwrap(raw: string): string {
+    let text = raw.trim();
+
+    const quote = text[0];
+    if (text.length >= 2 && (quote === '"' || quote === "'") && text.endsWith(quote)) {
+      text = text.slice(1, -1).trim();
+    }
+
+    const meta = text.match(META_CONTENT);
+    if (meta) {
+      text = (meta[1] ?? meta[2]).trim();
+    }
+
+    return text;
   }
 
   private tokenize(policy: string): Array<[string, string[]]> {

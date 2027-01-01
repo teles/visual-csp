@@ -227,7 +227,8 @@ export class CspUrlMatcher implements ICspUrlMatcher {
       return { matches: this.schemeMatches(schemeSource[1], scheme) };
     }
 
-    const hostSource = expr.match(HOST_SOURCE);
+    // Matched against the original text: scheme and host are case-insensitive, the path is not.
+    const hostSource = source.match(HOST_SOURCE);
     if (hostSource) {
       return this.matchHostSource(source, hostSource, url, page);
     }

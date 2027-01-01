@@ -189,6 +189,16 @@ describe('CspUrlMatcher', () => {
       expect(result.reason).toContain('outside /js/app.js');
     });
 
+    it('keeps the case of the path, which browsers compare exactly', () => {
+      const csp = 'script-src https://cdn.example.com/Assets/';
+      expect(test(csp, 'https://cdn.example.com/Assets/app.js').allowed).toBe(true);
+      expect(test(csp, 'https://cdn.example.com/assets/app.js').allowed).toBe(false);
+    });
+
+    it('ignores the case of the scheme and the host', () => {
+      expect(test('script-src HTTPS://CDN.Example.com/Assets/', 'https://cdn.example.com/Assets/app.js').allowed).toBe(true);
+    });
+
     it('ignores query strings and fragments', () => {
       expect(test('script-src https://cdn.com/js/app.js', 'https://cdn.com/js/app.js?v=2#x').allowed).toBe(true);
     });

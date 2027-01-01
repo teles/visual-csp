@@ -41,6 +41,49 @@ describe('CspParser', () => {
     });
   });
 
+  describe('pasted text', () => {
+    const expected = {
+      'default-src': ["'self'"],
+      'script-src': ['https://cdn.com'],
+    };
+
+    it('ignores line breaks before the policy', () => {
+      expect(parser.parse("\n\nContent-Security-Policy: default-src 'self'; script-src https://cdn.com\n")).toEqual(expected);
+      expect(parser.parse("\r\n  default-src 'self'; script-src https://cdn.com")).toEqual(expected);
+    });
+
+    it('removes one pair of outer quotes', () => {
+      expect(parser.parse(`"default-src 'self'; script-src https://cdn.com"`)).toEqual(expected);
+      expect(parser.parse(`'default-src 'self'; script-src https://cdn.com'`)).toEqual(expected);
+      expect(parser.parse(`"Content-Security-Policy: default-src 'self'; script-src https://cdn.com"`)).toEqual(expected);
+    });
+
+    it('keeps the quotes of a keyword at the end of an unquoted policy', () => {
+      expect(parser.parse("script-src https://cdn.com; default-src 'self'")).toEqual({
+        'script-src': ['https://cdn.com'],
+        'default-src': ["'self'"],
+      });
+    });
+
+    it('reads the content of a <meta> tag', () => {
+      expect(
+        parser.parse(`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://cdn.com">`)
+      ).toEqual(expected);
+      expect(
+        parser.parse(`\n  <META content="default-src 'self'; script-src https://cdn.com" http-equiv="Content-Security-Policy" />\n`)
+      ).toEqual(expected);
+    });
+
+    it('diagnoses the cleaned policy, not the wrapper', () => {
+      expect(
+        parser.diagnose(`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src https://cdn.com">`)
+      ).toEqual([]);
+      expect(parser.diagnose(`"default-src 'self'; default-src 'none'"`)).toEqual([
+        'Directive "default-src" appears more than once; browsers ignore every occurrence after the first.',
+      ]);
+    });
+  });
+
   it('should normalize directive names to lowercase', () => {
     const result = parser.parse("DEFAULT-SRC 'self'; Script-Src https://cdn.example.com;");
     expect(result).toEqual({
